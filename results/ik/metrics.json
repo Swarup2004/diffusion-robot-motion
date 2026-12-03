@@ -1,0 +1,31 @@
+{
+  "BC (MLP regression)": {
+    "mean_cm": 66.8178939819336,
+    "median_cm": 54.05219268798828,
+    "within_1cm_%": 0.0,
+    "within_2cm_%": 0.0
+  },
+  "Diffusion": {
+    "mean_cm": 0.4594993591308594,
+    "median_cm": 0.373664528131485,
+    "within_1cm_%": 93.95625,
+    "within_2cm_%": 99.23125,
+    "mean_pairwise_joint_dist_rad": 3.6315547916889193
+  },
+  "Diffusion + reach guidance": {
+    "mean_cm": 0.21540674567222595,
+    "median_cm": 0.14728140830993652,
+    "within_1cm_%": 98.26875000000001,
+    "within_2cm_%": 99.60625
+  },
+  "obstacle_scene": {
+    "collision_free_%_unguided": 45.703125,
+    "collision_free_%_guided": 92.1875,
+    "valid_%_unguided (free & <1cm)": 44.921875,
+    "valid_%_guided (free & <1cm)": 30.46875,
+    "valid_%_guided+refine": 82.421875,
+    "valid_%_random_seeds+refine": 31.25,
+    "diversity_rad_guided+refine": 3.6016669273376465,
+    "diversity_rad_random+refine": 3.9757261276245117
+  }
+}
