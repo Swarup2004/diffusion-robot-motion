@@ -42,6 +42,23 @@ def ik_request(d):
             "ok": [bool(f and e < 0.01) for f, e in zip(free, err)], "ms": ms}
 
 
+def arm6_request(d):
+    import math
+    import arm6.evaluate as A6
+    from arm6.kinematics import fk as fk6, pose_cond, rpy_to_R, refine as refine6, pose_error, distinct
+    n = int(d.get("n", 32))
+    R = rpy_to_R(*[math.radians(v) for v in d["rpy"]]).to(A6.dev)
+    c = pose_cond(torch.tensor([d["pos"]], device=A6.dev, dtype=torch.float32), R[None])
+    t = time.time()
+    q, snaps = A6.sample(c, n, record_every=10)
+    q = refine6(q, c.repeat(n, 1))
+    ms = (time.time() - t) * 1000
+    pe, oe = pose_error(q, c.repeat(n, 1)); ok = (pe < A6.POS_TOL) & (oe < A6.ORI_TOL)
+    sol = q[ok]; keep = distinct(sol.cpu()) if len(sol) else []
+    return {"arms": r3(fk6(sol[keep])[0].cpu()) if keep else [], "snaps": [r3(fk6(s)[0].cpu()) for s in snaps],
+            "valid": int(ok.sum()), "n": n, "pos_err_mm": float(pe.median() * 1000), "frame": r3(R.T.cpu()), "ms": ms}
+
+
 class Handler(BaseHTTPRequestHandler):
     def _send(self, code, body, ctype="application/json"):
         data = body if isinstance(body, bytes) else json.dumps(body).encode()
@@ -55,7 +72,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         try:
             d = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            route = {"/plan": plan_request, "/ik": ik_request}.get(self.path)
+            route = {"/plan": plan_request, "/ik": ik_request, "/arm6": arm6_request}.get(self.path)
             self._send(200, route(d)) if route else self._send(404, {"error": "not found"})
         except Exception as e:
             traceback.print_exc(); self._send(500, {"error": str(e)})

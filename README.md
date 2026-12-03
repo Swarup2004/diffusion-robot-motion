@@ -1,4 +1,4 @@
-# Diffusion Models for Robot Motion: Planning & Inverse Kinematics
+# Diffusion Models for Robot Motion: Planning, Arm IK & Industrial 6-DOF IK
 
 Two simulated robotics problems where the answer is **not unique**, solved with conditional
 denoising diffusion (DDPM). A shared core (`core/diffusion.py`) drives both:
@@ -7,6 +7,7 @@ denoising diffusion (DDPM). A shared core (`core/diffusion.py`) drives both:
 |---|---|---|---|
 | **A. Motion planning** | 2D point robot among circular obstacles | a whole 64-waypoint trajectory | 1D temporal U-Net (Diffuser-style) |
 | **B. Inverse kinematics** | redundant 4-link planar arm | a joint configuration reaching a target | residual MLP denoiser |
+| **C. Industrial arm IK** | 6-DOF arm with UR5 kinematics, in 3D | joint angles for a full gripper pose (position + orientation) | residual MLP denoiser |
 
 The point of the project: regression (behaviour cloning) learns the **average** of valid
 answers, and the average of "go left" and "go right" around an obstacle is "go through it".
@@ -82,6 +83,34 @@ branches.
 ![ik](results/ik/ik_solutions.png)
 ![ik gif](results/ik/ik_denoising.gif)
 
+### C. Industrial 6-DOF arm (UR5 kinematics; 300 random poses × 32 samples)
+
+The target is a full gripper pose: position plus orientation. For a 6-axis arm like this, a pose
+generally has **up to 8 separate IK solutions** (shoulder left/right × elbow up/down × wrist
+flip). This is the sharpest multimodality test in the project. Joints are encoded as (sin, cos)
+pairs, so the model never sees the ±180° wrap-around. Every method below that includes
+refinement gets the same 60-step Adam refinement on the pose error.
+
+| Method | Median position error | Median orientation error | Within 1 mm & 1° | Distinct solutions per pose | Poses solved |
+|---|---:|---:|---:|---:|---:|
+| Regression (MLP) | 243 mm | 53.7° | 0% | – | 0% |
+| Regression + refinement | 72 mm | 9.1° | 0% | – | 0% |
+| Random seeds + refinement | 305 mm | 41.6° | 0% | 0 | 0% |
+| Diffusion, raw samples | 4.1 mm | 1.3° | 1.1% | – | – |
+| **Diffusion + refinement** | **0.58 mm** | **0.12°** | **72.8%** | **6.9 of max 8** | **100%** |
+
+Reading the table:
+- **Regression fails outright.** Averaging the 8 solution branches gives a configuration near
+  none of them, and refinement can't rescue it.
+- **Raw diffusion samples land within millimetres of a valid solution.** A short refinement then
+  makes them precise.
+- **Diffusion recovers almost every branch:** 6.9 distinct solutions per pose on average.
+- **Random seeds need far longer optimization.** The same 60-step budget isn't enough to escape
+  from a random start.
+
+![arm6](results/arm6/arm6_solutions.png)
+![arm6 gif](results/arm6/arm6_denoise_orbit.gif)
+
 ### Limitations (honest notes)
 - **Single samples are imperfect.** A single sample succeeds 58% of the time, so
   best-of-N plus guidance does real work here. More training (this model trained for 22 min on a
@@ -90,7 +119,9 @@ branches.
   margin.
 - **Guidance is a soft constraint.** For hard guarantees, pair it with a final collision check
   or local refinement, as in the IK part.
-- **2D only.** The same code extends to higher-dimensional robots by changing `xdim`.
+- **Kinematics only.** The 6-DOF arm has no self-collision or dynamics model. Its solutions are
+  kinematically exact, but a real deployment would add collision checks, for example as
+  guidance costs, as in part B.
 
 ## Live demo
 
@@ -104,7 +135,10 @@ Then open http://localhost:8765.
 - **Motion planner tab:** drag the start, goal and obstacles; it replans when you let go. Scroll
   over an obstacle to resize it. Double-click to drop an orange obstacle the network is not told
   about, then toggle guidance off and on to see the difference.
-- **Arm IK tab:** click anywhere to set a target, and double-click to add obstacles.
+- **2D arm IK tab:** click anywhere to set a target, and double-click to add obstacles.
+- **Industrial arm tab:** set the gripper position and orientation with sliders. It solves the
+  6-DOF IK live (about 0.4 s) and shows every distinct solution in a different color. Drag to
+  orbit the 3D view.
 
 ## How it works
 
@@ -156,6 +190,10 @@ Or run the steps one at a time:
 ```
 
 ```bash
+.venv/bin/python -m arm6.train
+```
+
+```bash
 .venv/bin/python -m planner.evaluate
 ```
 
@@ -163,7 +201,11 @@ Or run the steps one at a time:
 .venv/bin/python -m ik.evaluate
 ```
 
-On an Apple M4 (MPS) training took 22 min for the planner (1.3M-param U-Net, 20k steps) and 9 min for IK (20k steps); evaluation takes about 8 min. Note:
+```bash
+.venv/bin/python -m arm6.evaluate
+```
+
+On an Apple M4 (MPS) training took 22 min for the planner (1.3M-param U-Net, 20k steps) 9 min for 2D IK (20k steps) and 17 min for the 6-DOF arm (30k steps); evaluation takes about 8 min. Note:
 run only **one** MPS job at a time; two concurrent PyTorch MPS processes hung on this machine.
 
 ## Layout
@@ -175,6 +217,9 @@ planner/evaluate.py   benchmark + figures + GIFs -> results/planner/
 ik/arm.py             forward kinematics, reach / obstacle costs
 ik/train.py           trains diffusion IK + regression baseline
 ik/evaluate.py        benchmark + figures + GIF -> results/ik/
+arm6/kinematics.py    UR5 DH forward kinematics, pose error, refinement, branch counting
+arm6/train.py         trains pose-conditioned diffusion IK + regression baseline
+arm6/evaluate.py      benchmark + 3D figures + GIF -> results/arm6/
 demo/server.py        live demo server (stdlib HTTP, reuses the trained models)
 demo/index.html       interactive front-end
 ```

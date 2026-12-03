@@ -1,0 +1,31 @@
+{
+  "Regression (MLP)": {
+    "pos_err_mm_median": 242.62464904785156,
+    "ori_err_deg_median": 53.687374114990234,
+    "success_%": 0.0
+  },
+  "Regression + refinement": {
+    "pos_err_mm_median": 72.4868392944336,
+    "ori_err_deg_median": 9.096991539001465,
+    "success_%": 0.0
+  },
+  "Diffusion, raw samples": {
+    "pos_err_mm_median": 4.091442108154297,
+    "ori_err_deg_median": 1.3255940675735474,
+    "success_%": 1.1354167461395264
+  },
+  "Diffusion + refinement": {
+    "pos_err_mm_median": 0.5756109952926636,
+    "ori_err_deg_median": 0.11534988880157471,
+    "success_%": 72.79166412353516,
+    "distinct_solutions_per_pose": 6.89,
+    "poses_with_>=1_solution_%": 100.0
+  },
+  "Random seeds + refinement": {
+    "pos_err_mm_median": 304.6065368652344,
+    "ori_err_deg_median": 41.622432708740234,
+    "success_%": 0.0,
+    "distinct_solutions_per_pose": 0.0,
+    "poses_with_>=1_solution_%": 0.0
+  }
+}
