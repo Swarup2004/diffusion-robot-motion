@@ -21,10 +21,10 @@ time by cost gradients (guidance) toward constraints it never saw in training.
 |---|---:|---:|---:|
 | BC (MLP regression) | 32.3 | 1.64 | 9.0e-4 |
 | Diffusion, 1 sample | 58.3 | 1.02 | 1e-5 |
-| Diffusion, best of 16 | 92.3 | 0.92 | 1e-5 |
-| **Diffusion + collision guidance, best of 16** | **94.7** | **0.91** | 1e-5 |
-| *Unseen obstacle* (not in conditioning), best of 16, no guidance | 27.0 | 0.89 | 1e-5 |
-| *Unseen obstacle*, **with guidance** | **83.0** | 0.97 | 1e-5 |
+| Diffusion, best of 16 | 99.0 | 0.93 | 1e-5 |
+| **Diffusion + collision guidance, best of 16** | **100.0** | **0.91** | 1e-5 |
+| *Unseen obstacle* (not in conditioning), best of 16, no guidance | 30.0 | 0.89 | 1e-5 |
+| *Unseen obstacle*, **with guidance** | **97.3** | 0.98 | 1e-5 |
 
 How to read the table:
 - *Success* means collision-free, checked on a densified path, so jumping through an obstacle
@@ -39,8 +39,9 @@ How to read the table:
 
 **Multimodality.** In a symmetric scene the expert goes above or below the obstacle at random.
 Regression averages the two modes and drives straight through the obstacle. Diffusion keeps both
-modes (56% above / 44% below). Raw samples are collision-free only 47% of the time here: this is
-the hardest case, sitting exactly on the boundary between modes. Guidance raises that to **83%**.
+modes (63% above / 37% below, 64 samples). Raw samples are collision-free only 44% of the time
+here: this is the hardest case, sitting exactly on the boundary between modes. Guidance raises
+that to **72%**, and best-of-N picks a clean one.
 
 ![grid](results/planner/samples_grid.png)
 ![unseen](results/planner/unseen_obstacle_guidance.png)
@@ -49,8 +50,8 @@ the hardest case, sitting exactly on the boundary between modes. Guidance raises
 |---|---|
 | ![](results/planner/denoising.gif) | ![](results/planner/closed_loop.gif) |
 
-In closed loop the robot replans from its current state every tick. It reaches the goal in 40
-ticks with minimum clearance 0.105 (robot radius 0.03).
+In closed loop the robot replans from its current state every tick. It reaches the goal in 38
+ticks with minimum clearance 0.084 (robot radius 0.03).
 
 ### B. Inverse kinematics (500 random reachable targets × 32 samples; arm reach = 1 m)
 
@@ -90,6 +91,20 @@ branches.
 - **Guidance is a soft constraint.** For hard guarantees, pair it with a final collision check
   or local refinement, as in the IK part.
 - **2D only.** The same code extends to higher-dimensional robots by changing `xdim`.
+
+## Live demo
+
+An interactive browser demo runs the trained models in real time (about 0.6 s per plan on an M4):
+
+```bash
+.venv/bin/python -m demo.server
+```
+
+Then open http://localhost:8765.
+- **Motion planner tab:** drag the start, goal and obstacles; it replans when you let go. Scroll
+  over an obstacle to resize it. Double-click to drop an orange obstacle the network is not told
+  about, then toggle guidance off and on to see the difference.
+- **Arm IK tab:** click anywhere to set a target, and double-click to add obstacles.
 
 ## How it works
 
@@ -160,6 +175,8 @@ planner/evaluate.py   benchmark + figures + GIFs -> results/planner/
 ik/arm.py             forward kinematics, reach / obstacle costs
 ik/train.py           trains diffusion IK + regression baseline
 ik/evaluate.py        benchmark + figures + GIF -> results/ik/
+demo/server.py        live demo server (stdlib HTTP, reuses the trained models)
+demo/index.html       interactive front-end
 ```
 
 ## References

@@ -34,10 +34,16 @@ def plan(cond, n=16, guide_obs=None, scale=0.0, record_every=0):
 
 
 def best(paths, obs):
-    """Pick the sample with least collision cost, then shortest length (cheap best-of-N selection)."""
+    """Cheap best-of-N selection."""
+    return paths[best_index(paths, obs)]
+
+
+def best_index(paths, obs):
+    """Collision-free (densified check) first, then least penetration, then shortest."""
     o = torch.tensor(obs, dtype=torch.float32)[None].repeat(len(paths), 1, 1)
-    score = collision_cost(torch.tensor(paths), o, margin=0.0).numpy() * 1e3 + np.array([length(p) for p in paths])
-    return paths[score.argmin()]
+    bad = np.array([not success(p, obs) for p in paths], float)
+    score = bad * 1e3 + collision_cost(torch.tensor(paths), o, margin=0.0).numpy() * 1e3 + np.array([length(p) for p in paths])
+    return int(score.argmin())
 
 
 def bc_plan(cond):

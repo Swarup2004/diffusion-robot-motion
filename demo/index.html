@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diffusion Robot Demo</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --ink: #1b1f24; --muted: #5d6570; --line: #d9dde3;
+    --obs: #4a4f57; --unseen: #f08a24; --sample: #2f6fd6; --bad: #d64545; --best: #1f9d55;
+    --accent: #2f6fd6; --field: #ffffff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121417; --panel: #1b1e23; --ink: #e8eaed; --muted: #9aa3ad; --line: #30353c;
+      --obs: #8a929c; --unseen: #f59a3c; --sample: #5b93ec; --bad: #ef6b6b; --best: #3cc47c;
+      --accent: #5b93ec; --field: #15181c;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, sans-serif; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 20px 16px 40px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 16px; }
+  .tabs { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-bottom: 14px; }
+  .tabs button { border: 0; background: var(--panel); color: var(--ink); padding: 8px 16px; font: inherit; cursor: pointer; }
+  .tabs button.on { background: var(--accent); color: #fff; }
+  .main { display: grid; grid-template-columns: minmax(0, 600px) minmax(0, 1fr); gap: 18px; align-items: start; }
+  @media (max-width: 860px) { .main { grid-template-columns: 1fr; } }
+  .stage { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
+  canvas { display: block; width: 100%; aspect-ratio: 1; background: var(--field); border-radius: 6px; touch-action: none; cursor: crosshair; }
+  .busy { position: absolute; top: 16px; right: 18px; font-size: 13px; color: var(--muted); display: none; }
+  .side { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .row { display: flex; align-items: center; gap: 10px; margin: 10px 0; flex-wrap: wrap; }
+  .row label { color: var(--muted); min-width: 70px; }
+  button.act { background: var(--accent); color: #fff; border: 0; border-radius: 7px; padding: 8px 14px; font: inherit; cursor: pointer; }
+  button.sec { background: transparent; color: var(--ink); border: 1px solid var(--line); border-radius: 7px; padding: 8px 14px; font: inherit; cursor: pointer; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0; }
+  .stat { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  .stat b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--muted); font-size: 12px; }
+  .legend { font-size: 13px; color: var(--muted); margin: 10px 0; }
+  .legend i { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 6px; border-radius: 2px; }
+  ul.help { padding-left: 18px; margin: 8px 0 0; color: var(--muted); font-size: 13.5px; }
+  ul.help li { margin: 3px 0; }
+  .err { color: var(--bad); font-size: 13px; min-height: 18px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Diffusion models for robot motion</h1>
+  <p class="sub">Live inference with the trained models. Every plan below is generated from noise, on this machine.</p>
+  <div class="tabs"><button id="tPlan" class="on">Motion planner</button><button id="tIK">Arm inverse kinematics</button></div>
+  <div class="main">
+    <div class="stage"><canvas id="cv"></canvas><div class="busy" id="busy">denoising…</div></div>
+    <div class="side">
+      <div class="row"><label for="n">Samples</label><input id="n" type="range" min="4" max="32" step="4" value="16"><span id="nv">16</span></div>
+      <div class="row"><label for="g">Guidance</label><input id="g" type="checkbox" checked><span id="gl" style="color:var(--muted);font-size:13px"></span></div>
+      <div class="row"><button class="act" id="go">Re-sample</button><button class="sec" id="rand">Random scene</button><button class="sec" id="reset">Reset</button></div>
+      <div class="stats">
+        <div class="stat"><b id="s1">–</b><span id="s1l"></span></div>
+        <div class="stat"><b id="s2">–</b><span id="s2l"></span></div>
+        <div class="stat"><b id="s3">–</b><span id="s3l"></span></div>
+        <div class="stat"><b id="s4">–</b><span>inference time</span></div>
+      </div>
+      <div class="err" id="err"></div>
+      <div class="legend" id="legend"></div>
+      <ul class="help" id="help"></ul>
+    </div>
+  </div>
+</div>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const $ = id => document.getElementById(id);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const LIM = 1.05;
+let mode = 'plan', anim = null, busy = false, pending = false;
+
+const PLAN0 = () => ({ start: [-0.8, 0], goal: [0.8, 0], obstacles: [[-0.75, 0.85, 0.1], [0, 0, 0.25], [0.75, -0.85, 0.1]], extra: [], res: null });
+const IK0 = () => ({ target: [0.6, 0.15], obstacles: [[0.32, 0.38, 0.13], [0.35, -0.2, 0.1]], res: null });
+let P = PLAN0(), K = IK0();
+
+// ---------- geometry ----------
+function size() {
+  const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1;
+  cv.width = r.width * d; cv.height = r.width * d; draw();
+}
+const W = () => cv.width;
+const toPx = ([x, y]) => [(x + LIM) / (2 * LIM) * W(), (LIM - y) / (2 * LIM) * W()];
+const toW = (px, py) => [px / W() * 2 * LIM - LIM, LIM - py / W() * 2 * LIM];
+const sc = r => r / (2 * LIM) * W();
+function evPos(e) { const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1; return toW((e.clientX - r.left) * d, (e.clientY - r.top) * d); }
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// ---------- drawing ----------
+function circle(c, r, fill) { const [x, y] = toPx(c); ctx.beginPath(); ctx.arc(x, y, sc(r), 0, 7); ctx.fillStyle = fill; ctx.fill(); }
+function poly(pts, color, w, alpha = 1, dash = []) {
+  ctx.globalAlpha = alpha; ctx.strokeStyle = color; ctx.lineWidth = w * (devicePixelRatio || 1); ctx.setLineDash(dash);
+  ctx.lineJoin = ctx.lineCap = 'round'; ctx.beginPath();
+  pts.forEach((p, i) => { const [x, y] = toPx(p); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+  ctx.stroke(); ctx.globalAlpha = 1; ctx.setLineDash([]);
+}
+function star(c) {
+  const [x, y] = toPx(c), R = 11 * (devicePixelRatio || 1); ctx.beginPath();
+  for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? R * 0.45 : R; ctx.lineTo(x + r * Math.cos(a), y + r * Math.sin(a)); }
+  ctx.closePath(); ctx.fillStyle = '#f4c430'; ctx.fill(); ctx.strokeStyle = '#222'; ctx.lineWidth = 1.2 * (devicePixelRatio || 1); ctx.stroke();
+}
+function frame() {
+  ctx.clearRect(0, 0, W(), W());
+  const [a, b] = toPx([-1, 1]), [c, d] = toPx([1, -1]);
+  ctx.strokeStyle = css('--line'); ctx.lineWidth = 1; ctx.strokeRect(a, b, c - a, d - b);
+}
+function draw(snap) {
+  frame();
+  if (mode === 'plan') {
+    P.obstacles.forEach(o => circle(o, o[2], css('--obs')));
+    P.extra.forEach(o => circle(o, o[2], css('--unseen')));
+    const r = P.res;
+    if (snap) snap.forEach(p => poly(p, css('--sample'), 1.3, 0.7));
+    else if (r) {
+      r.paths.forEach((p, i) => { if (i !== r.best) poly(p, r.ok[i] ? css('--sample') : css('--bad'), 1.2, r.ok[i] ? 0.55 : 0.45, r.ok[i] ? [] : [5, 4]); });
+      poly(r.paths[r.best], r.ok[r.best] ? css('--best') : css('--bad'), 3.2);
+    }
+    circle(P.start, 0.025, css('--ink')); star(P.goal);
+  } else {
+    const [cx, cy] = toPx([0, 0]); ctx.beginPath(); ctx.arc(cx, cy, sc(1), 0, 7);
+    ctx.setLineDash([3, 5]); ctx.strokeStyle = css('--muted'); ctx.lineWidth = 1; ctx.stroke(); ctx.setLineDash([]);
+    K.obstacles.forEach(o => circle(o, o[2], css('--unseen')));
+    const r = K.res;
+    if (snap) snap.forEach(a => poly(a, css('--sample'), 2.2, 0.45));
+    else if (r) r.arms.forEach((a, i) => poly(a, r.ok[i] ? css('--sample') : css('--bad'), 2.2, r.ok[i] ? 0.5 : 0.35, r.ok[i] ? [] : [4, 4]));
+    const s = 9 * (devicePixelRatio || 1); ctx.fillStyle = css('--ink'); ctx.fillRect(cx - s / 2, cy - s / 2, s, s);
+    star(K.target);
+  }
+}
+
+// ---------- inference ----------
+async function run() {
+  if (busy) { pending = true; return; }
+  busy = true; $('busy').style.display = 'block'; $('err').textContent = '';
+  const n = +$('n').value, guidance = $('g').checked;
+  const body = mode === 'plan'
+    ? { start: P.start, goal: P.goal, obstacles: P.obstacles, extra: P.extra, n, guidance }
+    : { target: K.target, obstacles: K.obstacles, n, guidance };
+  const m = mode;
+  try {
+    const res = await fetch(m === 'plan' ? '/plan' : '/ik', { method: 'POST', body: JSON.stringify(body) });
+    const r = await res.json(); if (r.error) throw new Error(r.error);
+    if (m !== mode) return;
+    (m === 'plan' ? P : K).res = r; play(r.snaps);
+  } catch (e) { $('err').textContent = 'Inference failed: ' + e.message; }
+  finally { busy = false; $('busy').style.display = 'none'; if (pending) { pending = false; run(); } }
+}
+function play(snaps) {
+  cancelAnimationFrame(anim); let k = 0, last = 0;
+  const step = t => { if (t - last > 90) { last = t; if (k >= snaps.length) { draw(); stats(); return; } draw(snaps[k++]); } anim = requestAnimationFrame(step); };
+  anim = requestAnimationFrame(step);
+}
+function stats() {
+  const r = mode === 'plan' ? P.res : K.res; if (!r) { ['s1', 's2', 's3', 's4'].forEach(i => $(i).textContent = '–'); return; }
+  const ok = r.ok.filter(Boolean).length;
+  $('s4').textContent = (r.ms / 1000).toFixed(2) + ' s';
+  if (mode === 'plan') {
+    const mid = Math.floor(r.paths[0].length / 2), s = P.start, g = P.goal;
+    const side = p => Math.sign((g[0] - s[0]) * (p[mid][1] - s[1]) - (g[1] - s[1]) * (p[mid][0] - s[0]));
+    const left = r.paths.filter(p => side(p) > 0).length;
+    $('s1').textContent = `${ok}/${r.ok.length}`; $('s2').textContent = r.ok[r.best] ? 'yes' : 'no';
+    $('s3').textContent = `${left} / ${r.paths.length - left}`;
+  } else {
+    const e = [...r.err_cm].sort((a, b) => a - b);
+    $('s1').textContent = `${ok}/${r.ok.length}`; $('s2').textContent = e[Math.floor(e.length / 2)].toFixed(2) + ' cm';
+    const q = r.arms.map(a => Math.atan2(a[1][1], a[1][0])); $('s3').textContent = ((Math.max(...q) - Math.min(...q)) * 180 / Math.PI).toFixed(0) + '°';
+  }
+}
+
+// ---------- interaction ----------
+let drag = null, moved = false;
+function hit(p) {
+  if (mode === 'plan') {
+    if (dist(p, P.start) < 0.07) return { o: P.start };
+    if (dist(p, P.goal) < 0.07) return { o: P.goal };
+    for (const o of P.extra) if (dist(p, o) < o[2]) return { o, unseen: true };
+    for (const o of P.obstacles) if (dist(p, o) < o[2]) return { o };
+  } else {
+    if (dist(p, K.target) < 0.07) return { o: K.target };
+    for (const o of K.obstacles) if (dist(p, o) < o[2]) return { o, unseen: true };
+  }
+  return null;
+}
+cv.addEventListener('pointerdown', e => {
+  const p = evPos(e), h = hit(p);
+  if (h) { drag = { ...h, off: [h.o[0] - p[0], h.o[1] - p[1]] }; cv.setPointerCapture(e.pointerId); moved = false; }
+  else if (mode === 'ik') { K.target[0] = p[0]; K.target[1] = p[1]; K.res = null; draw(); run(); }
+});
+cv.addEventListener('pointermove', e => {
+  if (!drag) return; const p = evPos(e);
+  drag.o[0] = clamp(p[0] + drag.off[0], -0.97, 0.97); drag.o[1] = clamp(p[1] + drag.off[1], -0.97, 0.97);
+  moved = true; cancelAnimationFrame(anim); (mode === 'plan' ? P : K).res = null; draw();
+});
+cv.addEventListener('pointerup', () => { if (drag && moved) run(); drag = null; });
+cv.addEventListener('dblclick', e => {
+  const p = evPos(e), h = hit(p), list = mode === 'plan' ? P.extra : K.obstacles, max = mode === 'plan' ? 3 : 3;
+  if (h && h.unseen) list.splice(list.indexOf(h.o), 1);
+  else if (!h && list.length < max) list.push([p[0], p[1], 0.12]);
+  else return;
+  (mode === 'plan' ? P : K).res = null; draw(); run();
+});
+let wheelT = null;
+cv.addEventListener('wheel', e => {
+  const h = hit(evPos(e)); if (!h || h.o.length < 3) return; e.preventDefault();
+  const [lo, hi] = h.unseen ? [0.05, 0.3] : [0.08, 0.25];   // gray obstacles stay in the training range
+  h.o[2] = clamp(h.o[2] - Math.sign(e.deltaY) * 0.01, lo, hi); (mode === 'plan' ? P : K).res = null; draw();
+  clearTimeout(wheelT); wheelT = setTimeout(run, 350);
+}, { passive: false });
+
+// ---------- controls ----------
+function setMode(m) {
+  mode = m; cancelAnimationFrame(anim);
+  $('tPlan').classList.toggle('on', m === 'plan'); $('tIK').classList.toggle('on', m === 'ik');
+  $('rand').style.display = m === 'plan' ? '' : 'none';
+  if (m === 'plan') {
+    $('n').value = 16; $('gl').textContent = 'push samples away from all obstacles at test time';
+    $('s1l').textContent = 'collision-free samples'; $('s2l').textContent = 'best plan collision-free'; $('s3l').textContent = 'samples left / right of the line';
+    $('legend').innerHTML = `<i style="background:${css('--best')}"></i>best of N &nbsp; <i style="background:${css('--sample')}"></i>collision-free sample &nbsp; <i style="background:${css('--bad')}"></i>colliding sample<br><i style="background:${css('--obs')}"></i>obstacle the model sees &nbsp; <i style="background:${css('--unseen')}"></i>unseen obstacle (guidance only)`;
+    $('help').innerHTML = '<li>Drag the start (dot), goal (star) or gray obstacles. It replans when you let go.</li><li>Scroll over an obstacle to resize it.</li><li><b>Double-click</b> empty space to drop an orange obstacle the network is <i>not</i> told about. Turn guidance off to watch plans drive through it.</li><li>The default scene is symmetric: look for plans going both ways around the middle obstacle.</li>';
+  } else {
+    $('n').value = 24; $('gl').textContent = 'reach refinement + obstacle avoidance';
+    $('s1l').textContent = 'valid (collision-free, < 1 cm)'; $('s2l').textContent = 'median reach error'; $('s3l').textContent = 'spread of shoulder angles';
+    $('legend').innerHTML = `<i style="background:${css('--sample')}"></i>valid solution &nbsp; <i style="background:${css('--bad')}"></i>collides or misses &nbsp; <i style="background:${css('--unseen')}"></i>obstacle (guidance only)`;
+    $('help').innerHTML = '<li>Click or drag the star to set the target. Every arm is a different joint configuration that reaches it.</li><li><b>Double-click</b> to add or remove obstacles, scroll over one to resize it. The model was never trained with obstacles: guidance + a short refinement handles them.</li><li>Targets outside the dotted circle are unreachable: watch the arms stretch toward them.</li>';
+  }
+  $('nv').textContent = $('n').value; stats(); draw();
+  if (!(m === 'plan' ? P : K).res) run();
+}
+$('tPlan').onclick = () => setMode('plan'); $('tIK').onclick = () => setMode('ik');
+$('n').oninput = () => $('nv').textContent = $('n').value; $('n').onchange = run;
+$('g').onchange = run; $('go').onclick = run;
+$('reset').onclick = () => { if (mode === 'plan') P = PLAN0(); else K = IK0(); draw(); run(); };
+$('rand').onclick = () => {
+  const u = (a, b) => a + Math.random() * (b - a); let s, g;
+  do { s = [u(-0.9, 0.9), u(-0.9, 0.9)]; g = [u(-0.9, 0.9), u(-0.9, 0.9)]; } while (dist(s, g) < 1.0);
+  const obs = [];
+  while (obs.length < 3) {
+    const t = u(0.25, 0.75), r = u(0.1, 0.22), c = [s[0] + t * (g[0] - s[0]) + u(-0.2, 0.2), s[1] + t * (g[1] - s[1]) + u(-0.2, 0.2)];
+    if (Math.min(dist(c, s), dist(c, g)) > r + 0.1) obs.push([c[0], c[1], r]);
+  }
+  P = { start: s, goal: g, obstacles: obs, extra: [], res: null }; draw(); run();
+};
+addEventListener('resize', size);
+size(); setMode('plan');
+</script>
+</body>
+</html>
