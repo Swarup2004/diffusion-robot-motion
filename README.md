@@ -24,8 +24,6 @@ fix the details, even around obstacles that were never in the training data.
 | Baselines | RRT-Connect, GPMP-style trajectory optimisation (same costs, no learned prior), unguided prior |
 | Execution | computed-torque control in MuJoCo physics, Panda torque limits |
 
-Maths from zero: [docs/MATHS.md](docs/MATHS.md). Slide-by-slide talk plan: [docs/PRESENTATION.md](docs/PRESENTATION.md).
-
 ## Results
 
 ![MPD planning around unseen obstacles, then executing in physics](results/mpd/panda_mpd.gif)
@@ -90,7 +88,7 @@ robot never touches an obstacle; in one, a plan with very little clearance plus 
 arm grazed an obstacle for 2 of 3,000 physics steps. One plan asked for 1.4× the torque limit for an instant:
 the fixed 5 s timing is aggressive for long paths (time-scaling would fix both).
 
-### What we had to change from the paper, and why (details in [docs/MATHS.md](docs/MATHS.md))
+### What we had to change from the paper, and why
 1. **Expert data needs clearance.** Our first data (RRT-Connect + shortcutting + smoothing, no margin) hugged the
    obstacles: a smooth 0.1 rad nudge made 70% of expert paths collide, so even a model that reproduced the data
    well produced mostly colliding samples. Planning the experts with obstacles inflated by 5 cm fixed it. The
@@ -371,8 +369,6 @@ mpd/model.py          MPD: schedule, x0-prediction loss, inpainting + FiLM condi
 mpd/train.py          trains the diffusion prior (EMA, early stopping on validation loss)
 mpd/evaluate.py       guidance tuning, benchmark vs RRT-Connect / GPMP-style trajopt / prior, ablations -> results/mpd/
 mpd/execute.py        computed-torque execution in MuJoCo physics + MP4 rendering
-docs/MATHS.md         the maths, step by step, with likely exam questions
-docs/PRESENTATION.md  slide-by-slide talk plan
 demo/server.py        live demo server (stdlib HTTP, reuses the trained models)
 demo/index.html       interactive front-end
 ```
