@@ -1,0 +1,38 @@
+[
+ {
+  "ep": 0,
+  "method": "MPD",
+  "free%": 100.0,
+  "plan_s": 13.319748878479004,
+  "contacts": 0,
+  "track_err_mean": 0.0010130000533078627,
+  "ee_to_target_cm": 0.0035829395055770874
+ },
+ {
+  "ep": 1,
+  "method": "MPD",
+  "free%": 100.0,
+  "plan_s": 13.017638921737671,
+  "contacts": 0,
+  "track_err_mean": 0.0011098958100566568,
+  "ee_to_target_cm": 0.020818328484892845
+ },
+ {
+  "ep": 2,
+  "method": "MPD",
+  "free%": 100.0,
+  "plan_s": 13.33036994934082,
+  "contacts": 0,
+  "track_err_mean": 0.0012461147329962151,
+  "ee_to_target_cm": 0.21328099071979523
+ },
+ {
+  "ep": 3,
+  "method": "MPD",
+  "free%": 100.0,
+  "plan_s": 13.691391229629517,
+  "contacts": 0,
+  "track_err_mean": 0.001166461683607897,
+  "ee_to_target_cm": 0.7383536100387573
+ }
+]

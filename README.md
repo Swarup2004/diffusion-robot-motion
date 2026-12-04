@@ -328,6 +328,23 @@ git clone --depth 1 --filter=blob:none --sparse https://github.com/google-deepmi
 .venv/bin/python -m mpd.execute
 ```
 
+**Interactive simulation** (`mpd/sim.py`): pick a 3-D point and the Panda plans there with MPD around
+obstacles that are re-randomised every round (the prior never saw any of them; only guidance does), then
+executes in physics. Move the red target with the arrow keys (x/y) and X / Z (up/down), SPACE to plan and go, N for new
+obstacles, M for a random target, or type `x y z` in the terminal. A goal pose comes from batched gradient IK
+with a collision penalty; if no diffusion sample is collision-free it falls back to RRT-Connect and says so.
+
+```bash
+.venv/bin/python .venv/bin/mjpython -m mpd.sim
+```
+
+Headless videos of random scenes (`results/mpd/sim/`): in 4 random scenes, 64/64 samples were collision-free,
+0 contacts in physics, end-effector within 0.7 cm of the target.
+
+```bash
+.venv/bin/python -m mpd.sim --video 4 --seed 1
+```
+
 `bench` evaluates `checkpoints/mpd2500.pt` (FiLM variant, `python -m mpd.train mpd2500 2500 10000`) against the
 baselines; `ablate` evaluates `mpd500` and `mpd2500_inpaint` (the headline, paper-setting model).
 Expert data: ~11 min on 8 cores (50k RRT-Connect trajectories). Training: ~15 min per 10k steps.

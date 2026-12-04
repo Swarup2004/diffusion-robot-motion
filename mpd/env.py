@@ -26,8 +26,10 @@ EXTRA = [("sphere", [0.35, 0.15, 0.30], [0.08]), ("box", [0.0, 0.40, 0.85], [0.0
          ("box", [0.40, -0.10, 0.70], [0.06, 0.06, 0.06]), ("sphere", [-0.30, -0.45, 0.35], [0.08])]
 
 
-def build(extra=False, floor=True, visual=False, margin=0.0):
-    """Compile Panda + obstacles. Obstacles/floor use contype=2; link0 can't touch them (it's bolted down)."""
+def build(extra=False, floor=True, visual=False, margin=0.0, fixed=True, slots=0, target=False):
+    """Compile Panda + obstacles. Obstacles/floor use contype=2; link0 can't touch them (it's bolted down).
+    fixed=False drops the training spheres; slots=k adds k sphere + k box obstacle slots that mpd.sim moves and
+    resizes at run time; target=True adds a draggable (mocap) goal marker without collisions."""
     spec = mujoco.MjSpec.from_file(str(PANDA_XML))
     wb = spec.worldbody
     if visual:
@@ -36,7 +38,7 @@ def build(extra=False, floor=True, visual=False, margin=0.0):
     if floor:
         wb.add_geom(name="floor", type=mujoco.mjtGeom.mjGEOM_PLANE, size=[2, 2, 0.05], pos=[0, 0, 0],
                     contype=2, conaffinity=2, rgba=[0.85, 0.85, 0.82, 1])
-    for k, (x, y, z, r) in enumerate(SPHERES):
+    for k, (x, y, z, r) in enumerate(SPHERES if fixed else []):
         wb.add_geom(name=f"obs{k}", type=mujoco.mjtGeom.mjGEOM_SPHERE, size=[r, 0, 0], pos=[x, y, z],
                     contype=2, conaffinity=2, rgba=[0.35, 0.45, 0.85, 1])
     if extra:
@@ -44,8 +46,15 @@ def build(extra=False, floor=True, visual=False, margin=0.0):
             t = mujoco.mjtGeom.mjGEOM_SPHERE if kind == "sphere" else mujoco.mjtGeom.mjGEOM_BOX
             wb.add_geom(name=f"extra{k}", type=t, size=(s + [0, 0])[:3] if kind == "sphere" else s, pos=p,
                         contype=2, conaffinity=2, rgba=[0.95, 0.55, 0.15, 1])
+    for k in range(slots):
+        for kind, t, sz in [("s", mujoco.mjtGeom.mjGEOM_SPHERE, [0.1, 0, 0]), ("b", mujoco.mjtGeom.mjGEOM_BOX, [0.1] * 3)]:
+            wb.add_geom(name=f"slot_{kind}{k}", type=t, size=sz, pos=[0, 0, -5], contype=2, conaffinity=2,
+                        rgba=[0.95, 0.55, 0.15, 1])
+    if target:
+        b = wb.add_body(name="target", mocap=True, pos=[0.5, 0, 0.5])
+        b.add_geom(type=mujoco.mjtGeom.mjGEOM_SPHERE, size=[0.025, 0, 0], contype=0, conaffinity=0, rgba=[0.9, 0.1, 0.1, 0.9])
     for g in spec.geoms:   # set before compile: MuJoCo also aggregates these flags per body for broadphase
-        if (g.contype or g.conaffinity) and g.parent.name not in ("world", ""):
+        if (g.contype or g.conaffinity) and g.parent.name not in ("world", "", "target"):
             g.contype, g.conaffinity = 1, (1 if g.parent.name == "link0" else 3)
     m = spec.compile()
     if margin:   # inflate obstacles/floor: contacts are reported while the robot is closer than `margin`
@@ -56,8 +65,8 @@ def build(extra=False, floor=True, visual=False, margin=0.0):
 
 class Checker:
     """Exact collision checker (robot vs obstacles/floor, and robot self-collision) using MuJoCo."""
-    def __init__(self, extra=False, margin=0.0):
-        self.m = build(extra, margin=margin); self.d = mujoco.MjData(self.m); self.margin = margin
+    def __init__(self, extra=False, margin=0.0, **kw):
+        self.m = build(extra, margin=margin, **kw); self.d = mujoco.MjData(self.m); self.margin = margin
         self.robot = self.m.body("link0").id
 
     def collides(self, q):
