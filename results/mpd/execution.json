@@ -1,0 +1,50 @@
+[
+ {
+  "ep": "spheres_0",
+  "free%": 77.0,
+  "physics_obstacle_contacts": 0,
+  "track_err_max_rad": 0.020250579006068636,
+  "track_err_mean_rad": 0.002211683952296155,
+  "peak_torque_over_limit": 1.3727034408088417
+ },
+ {
+  "ep": "spheres_1",
+  "free%": 99.0,
+  "physics_obstacle_contacts": 0,
+  "track_err_max_rad": 0.022382175909263058,
+  "track_err_mean_rad": 0.002463657565961358,
+  "peak_torque_over_limit": 0.40269222528951537
+ },
+ {
+  "ep": "spheres_2",
+  "free%": 7.000000000000001,
+  "physics_obstacle_contacts": 2,
+  "track_err_max_rad": 0.021732790275444225,
+  "track_err_mean_rad": 0.0029753632979428,
+  "peak_torque_over_limit": 0.7385366717834011
+ },
+ {
+  "ep": "extra_obstacles_0",
+  "free%": 90.0,
+  "physics_obstacle_contacts": 0,
+  "track_err_max_rad": 0.014660959764897896,
+  "track_err_mean_rad": 0.0016117113999563847,
+  "peak_torque_over_limit": 1.020822186238646
+ },
+ {
+  "ep": "extra_obstacles_1",
+  "free%": 2.0,
+  "physics_obstacle_contacts": 0,
+  "track_err_max_rad": 0.07210504111263817,
+  "track_err_mean_rad": 0.006410128783548255,
+  "peak_torque_over_limit": 0.8017104447709706
+ },
+ {
+  "ep": "extra_obstacles_2",
+  "free%": 19.0,
+  "physics_obstacle_contacts": 0,
+  "track_err_max_rad": 0.01686243969713397,
+  "track_err_mean_rad": 0.002086317249964966,
+  "peak_torque_over_limit": 0.44459921246371525
+ }
+]
